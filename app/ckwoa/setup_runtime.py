@@ -64,7 +64,7 @@ def is_complete() -> bool:
     return all(_done(s) for s in STEPS)
 
 
-def _download(url: str, dst: Path, progress, attempts: int = 4) -> None:
+def _download(url: str, dst: Path, progress, attempts: int = 8) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
     last = None
     for i in range(attempts):
@@ -87,7 +87,7 @@ def _download(url: str, dst: Path, progress, attempts: int = 4) -> None:
         except Exception as e:  # rete instabile: riprova
             last = e
             log.warning("download %s fallito (%s), tentativo %d", url, e, i + 1)
-            time.sleep(3 * (i + 1))
+            time.sleep(min(60, 5 * 2 ** i))  # backoff: ~5 min in totale
     log.error("download definitivamente fallito: %s: %s", url, last)
     raise NET_ERR
 
@@ -189,12 +189,12 @@ def _pip(ui, args: list[str], label: str):
 
     cmd = [str(config.PYTHON), "-m", "pip", "install", "--disable-pip-version-check",
            "--no-warn-script-location", "--progress-bar", "raw", *args]
-    for attempt in range(3):
+    for attempt in range(6):
         rc = _run_logged(cmd, on_line)
         if rc == 0:
             return
         log.warning("pip fallito (rc=%s), tentativo %d", rc, attempt + 1)
-        time.sleep(5)
+        time.sleep(min(60, 5 * 2 ** attempt))
     raise NET_ERR
 
 
@@ -224,7 +224,7 @@ def step_weights(ui):
     env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
     env.pop("HF_HUB_OFFLINE", None)
     try:
-        for attempt in range(4):
+        for attempt in range(6):
             rc = _run_logged([str(config.PYTHON), "-I",
                               str(config.CK_DIR / "scripts" / "download_weights.py"),
                               "--package_root", str(config.CK_DIR)],
@@ -233,7 +233,7 @@ def step_weights(ui):
             if rc == 0:
                 break
             log.warning("download pesi fallito (rc=%s), tentativo %d", rc, attempt + 1)
-            time.sleep(5 * (attempt + 1))
+            time.sleep(min(60, 5 * 2 ** attempt))
         else:
             raise NET_ERR
     finally:
